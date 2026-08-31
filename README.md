@@ -7,6 +7,8 @@ This standalone POC demonstrates two Redis-persisted rate limits:
 
 The application keeps no authoritative limiter state in its process memory. Restarting the application container therefore does not reset either limit. Redis uses append-only-file (AOF) persistence on a named Docker volume, so the data also survives a normal Redis/container restart.
 
+For implementation details and design decisions, see [TECHNICAL_DESIGN.md](TECHNICAL_DESIGN.md).
+
 ## Why the QR limiter is not a Bucket4j bucket
 
 Bucket4j implements token-bucket refill semantics. That is suitable for the IP policy, but it is not the same as retaining the timestamps of the latest 20 scans and checking the exact preceding 24 hours. The QR implementation uses a Redis sorted set, with the timestamp as the score, and one atomic Lua script to remove expired entries, count current entries, and conditionally add the new scan. It uses Redis server time so multiple application instances agree on the clock.
@@ -16,7 +18,7 @@ Bucket4j implements token-bucket refill semantics. That is suitable for the IP p
 - Docker Desktop, or Docker Engine with Compose
 - Port `8088` available
 
-Run all commands from this directory. If your installation uses the legacy standalone executable, replace `docker compose` with `docker-compose`.
+Run all commands from this directory (`rate_limiting_poc-bucket4j`). If your installation uses the legacy standalone executable, replace `docker compose` with `docker-compose`.
 
 ## Start the POC
 
@@ -127,6 +129,34 @@ curl "http://localhost:8088/api/state/qr?qrId=statement-001"
 ```
 
 The state remains. In contrast, `docker compose down -v` intentionally deletes the named Redis volume and resets all POC state.
+
+## Reset Redis and start from scratch
+
+Both reset options below delete all rate-limit state in this POC. Run the commands from the `rate_limiting_poc-bucket4j` directory.
+
+To clear Redis database 0 while leaving both containers running:
+
+```bash
+docker compose exec redis redis-cli FLUSHDB
+docker compose exec redis redis-cli DBSIZE
+```
+
+`DBSIZE` should return `(integer) 0`. The application does not need to be restarted; the next request creates fresh Bucket4j or QR state. `FLUSHDB` is used instead of `FLUSHALL` because this POC connects to database 0 and does not need to affect any other Redis databases.
+
+To remove the containers, named volume, and AOF data for a completely clean environment:
+
+```bash
+docker compose down -v
+docker compose up --build -d
+```
+
+From the parent repository directory, specify the Compose file explicitly:
+
+```bash
+docker compose -f rate_limiting_poc-bucket4j/docker-compose.yml exec redis redis-cli FLUSHDB
+```
+
+Do not add `-v` to a normal `docker compose down` unless deleting the cached limiter state is intentional.
 
 ## API reference
 
