@@ -1,0 +1,23 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: redis-rate-limit-poc
+
+poc:
+  redis:
+    uri: ${REDIS_URI:redis://localhost:6379/0}
+  rate-limit:
+    ip:
+      per-minute: ${IP_LIMIT_PER_MINUTE:10}
+      per-hour: ${IP_LIMIT_PER_HOUR:50}
+    qr:
+      limit: ${QR_LIMIT:20}
+      window: ${QR_WINDOW:PT24H}
+      ttl-grace: ${QR_TTL_GRACE:PT1M}
+
+logging:
+  level:
+    root: INFO
+    com.era.ratelimitpoc: INFO

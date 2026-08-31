@@ -1,0 +1,39 @@
+services:
+  redis:
+    image: redis:7.4-alpine
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - rate_limit_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    restart: unless-stopped
+
+  app:
+    build:
+      context: .
+    environment:
+      REDIS_URI: redis://redis:6379/0
+      IP_LIMIT_PER_MINUTE: 10
+      IP_LIMIT_PER_HOUR: 50
+      QR_LIMIT: 20
+      QR_WINDOW: PT24H
+      QR_TTL_GRACE: PT1M
+    ports:
+      - "8088:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  rate_limit_redis_data:
